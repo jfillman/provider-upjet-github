@@ -2,7 +2,11 @@
 # Setup Project
 
 PROJECT_NAME := provider-upjet-github
-PROJECT_REPO := github.com/crossplane-contrib/$(PROJECT_NAME)
+# Fork (github.com/jfillman/provider-upjet-github) - see hack/patch-deterministic-external-name.sh
+# and this Makefile's own generate.done hook for what's actually different from
+# upstream. PROJECT_NAME stays as the real upstream project's name (this is a
+# fork, not a rename); only the repo path and publish registries below change.
+PROJECT_REPO := github.com/jfillman/$(PROJECT_NAME)
 
 export TERRAFORM_VERSION ?= 1.5.7
 
@@ -65,17 +69,16 @@ CROSSPLANE_VERSION = 2.1.3
 # ====================================================================================
 # Setup Images
 
-REGISTRY_ORGS ?= ghcr.io/crossplane-contrib
+REGISTRY_ORGS ?= ghcr.io/jfillman
 IMAGES = $(PROJECT_NAME)
 -include build/makelib/imagelight.mk
 
 # ====================================================================================
 # Setup XPKG
 
-XPKG_REG_ORGS ?= ghcr.io/crossplane-contrib
-# NOTE(hasheddan): skip promoting on xpkg.crossplane.io as channel tags are
-# inferred.
-XPKG_REG_ORGS_NO_PROMOTE ?= ghcr.io/crossplane-contrib
+XPKG_REG_ORGS ?= ghcr.io/jfillman
+# Only registry we publish this fork to is our own GHCR - nothing to skip-promote.
+XPKG_REG_ORGS_NO_PROMOTE ?= ghcr.io/jfillman
 XPKGS = $(PROJECT_NAME)
 -include build/makelib/xpkg.mk
 
@@ -260,3 +263,17 @@ help-special: crossplane.help
 # TODO(negz): Update CI to use these targets.
 vendor: modules.download
 vendor.check: modules.check
+
+# generate.done is a deliberate no-op hook point in build/makelib/common.mk's own
+# `generate` target, meant for exactly this: fork-local post-generation steps that
+# must survive every `make generate` run. See hack/patch-deterministic-external-name.sh
+# for what this actually does and why (RepositoryFile's stuck-Ready:False bug -
+# crossplane/upjet#682, open/unmerged - patched locally instead of waiting on it).
+generate.done: patch-deterministic-external-name
+
+patch-deterministic-external-name:
+	@$(INFO) patching RepositoryFile controllers for WithDeterministicExternalName
+	@./hack/patch-deterministic-external-name.sh
+	@$(OK) patching RepositoryFile controllers for WithDeterministicExternalName
+
+.PHONY: patch-deterministic-external-name

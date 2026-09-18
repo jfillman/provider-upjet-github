@@ -1,26 +1,73 @@
 name: Publish Provider Package
 
+# The upstream version of this workflow calls crossplane-contrib/provider-workflows'
+# reusable publish-provider.yml, which publishes to xpkg.upbound.io / the
+# crossplane-contrib GHCR org using UPBOUND_MARKETPLACE_PUSH_ROBOT_USR/PSW secrets
+# this fork doesn't have and isn't meant to have. Replaced with a repo-owned
+# workflow that builds the same real multi-arch xpkg (via this repo's own vendored
+# build system, same `make build.all` ci.yml already runs) and pushes it to this
+# fork's own ghcr.io/jfillman/provider-upjet-github - same pattern already proven
+# working for provider-infisical and function-rollout-watcher.
+
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       version:
-        description: "Version string to use while publishing the package (e.g. v1.0.0-alpha.1)"
+        description: "Version string to use while publishing the package (e.g. v0.20.1)"
         default: ""
         required: false
-      go-version:
-        description: "Go version to use if building needs to be done"
-        default: "1.26"
-        required: false
+
+env:
+  DOCKER_BUILDX_VERSION: "v0.30.1"
 
 jobs:
-  publish-provider-package:
-    uses: crossplane-contrib/provider-workflows/.github/workflows/publish-provider.yml@451c4dc6ad3691b0a702a997a0ac24e8bbc8bbaa # main
-    with:
-      repository: provider-upjet-github
-      version: ${{ github.event.inputs.version }}
-      go-version: ${{ github.event.inputs.go-version }}
-      cleanup-disk: true
-    secrets:
-      GHCR_PAT: ${{ secrets.GITHUB_TOKEN }}
-      XPKG_MIRROR_TOKEN: ${{ secrets.UPBOUND_MARKETPLACE_PUSH_ROBOT_PSW }}
-      XPKG_MIRROR_ACCESS_ID: ${{ secrets.UPBOUND_MARKETPLACE_PUSH_ROBOT_USR }}
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Setup QEMU
+        uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.2.0
+        with:
+          platforms: all
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+        with:
+          version: ${{ env.DOCKER_BUILDX_VERSION }}
+          install: true
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: true
+
+      - name: Fetch History
+        run: git fetch --prune --unshallow
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Vendor Dependencies
+        run: make vendor vendor.check
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build multi-arch package
+        run: make -j2 build.all
+        env:
+          BUILD_ARGS: "--load"
+
+      - name: Publish to GHCR
+        run: make publish.artifacts

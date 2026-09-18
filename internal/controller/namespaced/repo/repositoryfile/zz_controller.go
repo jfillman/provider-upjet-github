@@ -55,6 +55,21 @@ func Setup(mgr ctrl.Manager, o tjcontroller.Options) error {
 		managed.WithTimeout(3 * time.Minute),
 		managed.WithInitializers(initializers),
 		managed.WithPollInterval(o.PollInterval),
+		// PATCHED (jfillman fork, not upstream): RepositoryFile's external name is
+		// entirely self-supplied via Composition templating (owner/repo:path:branch),
+		// never provider-assigned - config/external_name.go's own comment already
+		// says so ("We cannot use file as external name since filenames are not
+		// DNSSpec"). Without this, an interrupted Create (e.g. a provider pod
+		// restart mid-create) leaves the resource permanently stuck Ready:False -
+		// crossplane-runtime refuses to retry a Create it can't prove is safe to
+		// retry, out of caution against duplicating externally-assigned IDs, a
+		// caution that doesn't apply here since we chose the name ourselves.
+		// upjet itself doesn't wire this automatically yet (crossplane/upjet#682,
+		// open/unmerged as of 2026-09-18) - this is a manual, generated-code patch
+		// scoped to just this one resource, not a general codegen fix. See
+		// hack/patch-deterministic-external-name.sh - reapplied by `make generate`
+		// itself so it survives rebasing onto newer upstream tags.
+		managed.WithDeterministicExternalName(true),
 	}
 	if o.PollJitter != 0 {
 		opts = append(opts, managed.WithPollJitterHook(o.PollJitter))

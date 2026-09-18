@@ -55,6 +55,10 @@ func Setup(mgr ctrl.Manager, o tjcontroller.Options) error {
 		managed.WithTimeout(3 * time.Minute),
 		managed.WithInitializers(initializers),
 		managed.WithPollInterval(o.PollInterval),
+		// PATCHED (jfillman fork, not upstream): see the namespaced variant of this
+		// same file (internal/controller/namespaced/repo/repositoryfile/
+		// zz_controller.go) for the full rationale.
+		managed.WithDeterministicExternalName(true),
 	}
 	if o.PollJitter != 0 {
 		opts = append(opts, managed.WithPollJitterHook(o.PollJitter))
