@@ -4,9 +4,16 @@
 PROJECT_NAME := provider-upjet-github
 # Fork (github.com/jfillman/provider-upjet-github) - see hack/patch-deterministic-external-name.sh
 # and this Makefile's own generate.done hook for what's actually different from
-# upstream. PROJECT_NAME stays as the real upstream project's name (this is a
-# fork, not a rename); only the repo path and publish registries below change.
-PROJECT_REPO := github.com/jfillman/$(PROJECT_NAME)
+# upstream. PROJECT_REPO stays as the upstream import path deliberately - go.mod's
+# own module declaration (and every internal import statement) is still
+# github.com/crossplane-contrib/provider-upjet-github, and PROJECT_REPO drives the
+# Go build's expected package path (GO_PROJECT), not where the built image gets
+# published - confirmed live: changing this to github.com/jfillman/... broke the
+# build ("no required module provides package .../cmd/provider") since nothing
+# actually renamed the module. Only REGISTRY_ORGS/XPKG_REG_ORGS below (where we
+# publish to) change for this fork - a real Go module rename across this whole
+# existing codebase is out of scope for what this fork needs to do.
+PROJECT_REPO := github.com/crossplane-contrib/$(PROJECT_NAME)
 
 export TERRAFORM_VERSION ?= 1.5.7
 
